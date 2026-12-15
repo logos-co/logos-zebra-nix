@@ -641,13 +641,13 @@ fn run(lib: &Lib, dir: &Path) -> Result<(), String> {
     );
     lib.start(&serde_json::json!({ "config": config }).to_string())?;
     wait_running(lib)?;
-    for method in ["generate", "invalidateblock", "addnode"] {
+    for method in ["generate", "invalidateblock", "preciousblock", "addnode"] {
         lib.rpc_refused(method, "[]", -32601)?;
     }
     lib.rpc_ok("getblockchaininfo", "")?;
     let took = lib.stop()?;
     println!(
-        "testnet: generate, invalidateblock and addnode -> -32601; getblockchaininfo answers; stop: {} ms",
+        "testnet: generate, invalidateblock, preciousblock and addnode -> -32601; getblockchaininfo answers; stop: {} ms",
         took.as_millis()
     );
     Ok(())

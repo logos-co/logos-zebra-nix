@@ -66,6 +66,7 @@ const REGTEST_ONLY: &[&str] = &[
     "getblocktemplate",
     "invalidateblock",
     "reconsiderblock",
+    "preciousblock",
     "addnode",
 ];
 

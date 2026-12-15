@@ -1,7 +1,7 @@
-From 2e65f93d97b3a277f4e01602694715860edbdfdb Mon Sep 17 00:00:00 2001
+From 7fe730063ba8bc421132143e89d3b61f9557f195 Mon Sep 17 00:00:00 2001
 From: Dario Gabriel Lipicar <dario@status.im>
 Date: Wed, 7 Oct 2026 17:59:05 -0300
-Subject: [PATCH 3/4] consensus: create the global batch verifiers on demand
+Subject: [PATCH 3/5] consensus: create the global batch verifiers on demand
 
 init_batch_verifiers() forces the seven batch-verifier statics, so an embedder can
 create them on a runtime that outlives each node and restart the node in-process.
@@ -12,10 +12,10 @@ No verification logic changes.
  2 files changed, 17 insertions(+), 1 deletion(-)
 
 diff --git a/zebra-consensus/src/lib.rs b/zebra-consensus/src/lib.rs
-index 66c987ab7..6a945d85d 100644
+index 694d91b..e411915 100644
 --- a/zebra-consensus/src/lib.rs
 +++ b/zebra-consensus/src/lib.rs
-@@ -59,7 +59,8 @@ pub use checkpoint::{VerifyCheckpointError, MAX_CHECKPOINT_BYTE_COUNT, MAX_CHECK
+@@ -62,7 +62,8 @@ pub use checkpoint::{VerifyCheckpointError, MAX_CHECKPOINT_BYTE_COUNT, MAX_CHECK
  pub use config::Config;
  pub use error::BlockError;
  pub use primitives::{
@@ -26,10 +26,10 @@ index 66c987ab7..6a945d85d 100644
  pub use router::RouterError;
  
 diff --git a/zebra-consensus/src/primitives.rs b/zebra-consensus/src/primitives.rs
-index 7e48ea801..ec3f22154 100644
+index fb6930b..234e3fb 100644
 --- a/zebra-consensus/src/primitives.rs
 +++ b/zebra-consensus/src/primitives.rs
-@@ -12,6 +12,21 @@ pub mod redjubjub;
+@@ -14,6 +14,21 @@ pub mod redjubjub;
  pub mod redpallas;
  pub mod sapling;
  

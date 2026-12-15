@@ -5,7 +5,7 @@
     # logos-nix roots the family's nixpkgs pin; logos-module-builder follows the same one.
     logos-nix.url = "github:logos-co/logos-nix";
     nixpkgs.follows = "logos-nix/nixpkgs";
-    # Zebra 7 needs rustc 1.91, newer than the pinned nixpkgs ships.
+    # Zebra 8 needs rustc 1.100, newer than the pinned nixpkgs ships.
     rust-overlay.url = "github:oxalica/rust-overlay";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
   };
@@ -32,7 +32,7 @@
         let
           pkgs = import nixpkgs { inherit system; overlays = [ (import rust-overlay) ]; };
           # Zebra's own rust-toolchain.toml channel.
-          toolchain = pkgs.rust-bin.stable."1.91.0".minimal;
+          toolchain = pkgs.rust-bin.stable."1.100.0".minimal;
           rustPlatform = pkgs.makeRustPlatform { cargo = toolchain; rustc = toolchain; };
           zebra = import ./nix/zebra-src.nix { inherit pkgs; };
 
@@ -80,7 +80,7 @@
         import ./nix/windows.nix {
           inherit pkgs;
           wpkgs = logos-nix.lib.mkWindowsPkgs { buildSystem = "x86_64-linux"; };
-          toolchain = pkgs.rust-bin.stable."1.91.0".minimal.override { targets = [ "x86_64-pc-windows-gnu" ]; };
+          toolchain = pkgs.rust-bin.stable."1.100.0".minimal.override { targets = [ "x86_64-pc-windows-gnu" ]; };
           zebraSrc = zebra.patched;
           crateSrc = source (crateFiles ++ [ ./zebrad-c/zebrad_c.def ]);
           smokeSrc = source (crateFiles ++ [ ./zebrad-c/zebrad_c.def ./zebrad-c/smoke/src ]);

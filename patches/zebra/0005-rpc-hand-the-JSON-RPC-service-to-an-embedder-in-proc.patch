@@ -1,4 +1,4 @@
-From f89e73d4d9a512711fc0d9000e3a67282390869b Mon Sep 17 00:00:00 2001
+From e0471672f49adad49b41cc37fdf41f7ef480e297 Mon Sep 17 00:00:00 2001
 From: Dario Gabriel Lipicar <dario@status.im>
 Date: Wed, 18 Nov 2026 18:28:59 -0300
 Subject: [PATCH 5/5] rpc: hand the JSON-RPC service to an embedder in-process
@@ -17,33 +17,33 @@ With a sink, the stop RPC refuses, over TCP too: on Regtest it raises
 SIGINT in the whole process, which is the embedding application.
 ---
  zebra-rpc/src/methods.rs     | 19 +++++++++
- zebra-rpc/src/server.rs      | 79 ++++++++++++++++++++++++++++++++++--
- zebrad/src/commands/start.rs | 21 +++++++++-
- 3 files changed, 113 insertions(+), 6 deletions(-)
+ zebra-rpc/src/server.rs      | 78 ++++++++++++++++++++++++++++++++++--
+ zebrad/src/commands/start.rs | 23 +++++++++--
+ 3 files changed, 113 insertions(+), 7 deletions(-)
 
 diff --git a/zebra-rpc/src/methods.rs b/zebra-rpc/src/methods.rs
-index 260b3cd..4c396b3 100644
+index 03797f8..b9330ce 100644
 --- a/zebra-rpc/src/methods.rs
 +++ b/zebra-rpc/src/methods.rs
-@@ -905,6 +905,9 @@ where
+@@ -987,6 +987,9 @@ where
      /// if end of support is enforced on `network`. Reported by the `getdeprecationinfo` RPC.
      end_of_support_height: Option<Height>,
  
 +    /// Whether the `stop` RPC refuses, because the process isn't Zebra's own to signal.
 +    stop_disabled: bool,
 +
-     /// The maximum number of results the address RPCs return before rejecting the query.
-     max_address_query_results: usize,
+     /// The shielded pool freezes, reported by the `getblockchaininfo` RPC.
+     shielded_pool_freezes: ShieldedPoolFreezes,
  
-@@ -1027,6 +1030,7 @@ where
+@@ -1189,6 +1192,7 @@ where
              network: network.clone(),
              debug_force_finished_sync,
              end_of_support_height: None,
 +            stop_disabled: false,
+             shielded_pool_freezes: ShieldedPoolFreezes::builtin(&network),
              max_address_query_results: MAX_ADDRESS_QUERY_RESULTS,
              mempool: mempool.clone(),
-             state: state.clone(),
-@@ -1234,6 +1238,13 @@ where
+@@ -1430,6 +1434,13 @@ where
          self
      }
  
@@ -54,10 +54,10 @@ index 260b3cd..4c396b3 100644
 +        self
 +    }
 +
-     /// Sets the maximum number of results the `getaddresstxids` and `getaddressutxos` RPCs return.
-     #[cfg(test)]
-     pub(crate) fn with_max_address_query_results(
-@@ -2660,6 +2671,14 @@ where
+     /// Sets the shielded pool freezes, which default to the built-in freeze heights of the
+     /// network.
+     ///
+@@ -2989,6 +3000,14 @@ where
      }
  
      fn stop(&self) -> Result<String> {
@@ -73,7 +73,7 @@ index 260b3cd..4c396b3 100644
          if self.network.is_regtest() {
              match nix::sys::signal::raise(nix::sys::signal::SIGINT) {
 diff --git a/zebra-rpc/src/server.rs b/zebra-rpc/src/server.rs
-index c05687b..255d70b 100644
+index 768bbf1..bb2cc37 100644
 --- a/zebra-rpc/src/server.rs
 +++ b/zebra-rpc/src/server.rs
 @@ -10,8 +10,14 @@
@@ -92,7 +92,7 @@ index c05687b..255d70b 100644
  use tracing::*;
  
  use zebra_chain::{
-@@ -86,6 +92,14 @@ pub const OPENED_LIGHTWALLETD_ENDPOINT_MSG: &str = "Opened lightwalletd gRPC end
+@@ -87,6 +93,14 @@ pub const OPENED_LIGHTWALLETD_ENDPOINT_MSG: &str = "Opened lightwalletd gRPC end
  
  type ServerTask = JoinHandle<Result<(), tower::BoxError>>;
  
@@ -107,7 +107,7 @@ index c05687b..255d70b 100644
  impl RpcServer {
      /// Starts the RPC server.
      ///
-@@ -127,9 +141,7 @@ impl RpcServer {
+@@ -128,9 +142,7 @@ impl RpcServer {
              .listen_addr
              .expect("caller should make sure listen_addr is set");
  
@@ -115,16 +115,15 @@ index c05687b..255d70b 100644
 -        // as a hex string (2x MAX_BLOCK_BYTES) plus a small JSON-RPC wrapper.
 -        let max_request_body_size = (MAX_BLOCK_BYTES as usize) * 2 + 1024;
 +        let max_request_body_size = MAX_REQUEST_BODY_SIZE;
-         let http_middleware_layer = if conf.enable_cookie_auth {
-             let cookie = Cookie::default();
-             cookie::write_to_disk(&cookie, &conf.cookie_dir)
-@@ -167,6 +179,65 @@ impl RpcServer {
+         // Static credentials take precedence over the cookie, then the cookie
+         // over no authentication at all.
+         let auth = if let Some((user, password)) = conf.static_credentials()? {
+@@ -175,6 +187,64 @@ impl RpcServer {
          }))
      }
  
-+    /// Builds the service [`Self::start`] serves, for an embedder to call in-process.
-+    ///
-+    /// It has the same methods, limits and RPC middleware, with no listener and no cookie.
++    /// Builds the JSON-RPC service [`Self::start`] serves, with the same methods, limits and
++    /// RPC middleware, without a TCP listener or HTTP auth.
 +    #[allow(clippy::too_many_arguments)]
 +    pub fn in_memory_service<
 +        Mempool,
@@ -185,19 +184,19 @@ index c05687b..255d70b 100644
      ///
      /// This method can be called from within a tokio executor without panicking.
 diff --git a/zebrad/src/commands/start.rs b/zebrad/src/commands/start.rs
-index 7465e66..609aa67 100644
+index eee5d1e..5bcfce5 100644
 --- a/zebrad/src/commands/start.rs
 +++ b/zebrad/src/commands/start.rs
-@@ -101,7 +101,7 @@ use zebra_consensus::router::BackgroundTaskHandles;
- use zebra_rpc::{
+@@ -105,7 +105,7 @@ use zebra_rpc::{
+     config::rpc::StaticCredentialsError,
      lightwalletd::{self, tracing::GrpcTracingLayer},
      methods::RpcImpl,
 -    server::RpcServer,
 +    server::{InMemoryService, RpcServer},
-     SubmitBlockChannel,
+     MinerParams, SubmitBlockChannel,
  };
  
-@@ -146,6 +146,10 @@ pub struct StartCmd {
+@@ -156,6 +156,10 @@ pub struct StartCmd {
  /// can serve it in-process, without a TCP listener.
  pub type LightwalletdServiceSink = Box<dyn FnOnce(lightwalletd::server::BoxedService) + Send>;
  
@@ -208,7 +207,7 @@ index 7465e66..609aa67 100644
  /// Warns if Linux TCP slow-start-after-idle is enabled, which significantly
  /// reduces single-peer throughput for block propagation.
  ///
-@@ -276,7 +280,7 @@ impl StartCmd {
+@@ -409,7 +413,7 @@ impl StartCmd {
      }
  
      async fn start(&self) -> Result<(), Report> {
@@ -217,7 +216,7 @@ index 7465e66..609aa67 100644
      }
  
      /// Runs the node with `config`, without the Abscissa launcher.
-@@ -286,10 +290,14 @@ impl StartCmd {
+@@ -419,10 +423,14 @@ impl StartCmd {
      ///
      /// If `lightwalletd_sink` is set, it receives the lightwalletd gRPC service, whether or
      /// not `rpc.lightwalletd_listen_addr` also serves it over TCP.
@@ -232,15 +231,24 @@ index 7465e66..609aa67 100644
      ) -> Result<(), Report> {
          check_tcp_slow_start_after_idle();
  
-@@ -513,6 +521,7 @@ impl StartCmd {
-         let rpc_impl = rpc_impl.with_end_of_support_height(
-             sync::end_of_support::end_of_support_height(&config.network.network),
-         );
-+        let rpc_impl = rpc_impl.with_stop_disabled(json_rpc_sink.is_some());
+@@ -680,6 +688,7 @@ impl StartCmd {
+             .with_end_of_support_height(sync::end_of_support::end_of_support_height(
+                 &config.network.network,
+             ))
++            .with_stop_disabled(json_rpc_sink.is_some())
+             .with_shielded_pool_freezes(shielded_pool_freezes);
  
          // Keep a block template ready for the `getblocktemplate` RPC, if this node is configured
-         // for mining, and something can actually ask for a template. Without the RPC server and
-@@ -624,6 +633,14 @@ impl StartCmd {
+@@ -692,7 +701,7 @@ impl StartCmd {
+         let is_internal_miner_enabled = false;
+ 
+         let block_template_task_handle =
+-            if config.rpc.listen_addr.is_some() || is_internal_miner_enabled {
++            if config.rpc.listen_addr.is_some() || json_rpc_sink.is_some() || is_internal_miner_enabled {
+                 rpc_impl
+                     .spawn_block_template_updater(&mempool_transaction_subscriber)
+                     .inspect(|_| info!("spawned block template updater task"))
+@@ -792,6 +801,14 @@ impl StartCmd {
              }
          };
  

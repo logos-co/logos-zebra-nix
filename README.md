@@ -5,7 +5,7 @@ Zebra, the Zcash node, patched to run in-process and built by Nix as a C library
 
 ```
 packages.<system>.default         # libzebrad_c: lib/libzebrad_c.{dylib,so}, include/zebrad_c.h
-packages.<system>.zebra-src       # Zebra v7.1.0 (by tag, fixed hash) + patches/zebra
+packages.<system>.zebra-src       # Zebra v8.0.0 (by tag, fixed hash) + patches/zebra
 packages.<system>.zebrad-c-smoke  # the smoke test binary
 packages.<system>.regtest-zebrad  # bin/zebrad: `zebrad -c <toml> start` on libzebrad_c, for test chains
 packages.<system>.lightwalletd    # lightwalletd v0.6.3, for test chains
@@ -21,7 +21,7 @@ packages.x86_64-windows.lightwalletd    # bin/lightwalletd.exe
 
 Systems: `aarch64-darwin`, `x86_64-darwin`, `aarch64-linux`, `x86_64-linux`, and
 `x86_64-windows`, cross-built from `x86_64-linux` (see [Windows](#windows)). nixpkgs is
-logos-nix's (the pin logos-module-builder follows); Rust is 1.91.0, Zebra's own toolchain,
+logos-nix's (the pin logos-module-builder follows); Rust is 1.100.0, Zebra's own toolchain,
 from rust-overlay.
 
 ## Patches

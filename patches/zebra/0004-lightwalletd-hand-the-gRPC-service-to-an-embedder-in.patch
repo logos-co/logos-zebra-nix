@@ -1,7 +1,7 @@
-From 61ad72cf1ad98d6a8e143a284567cee2a0d91c07 Mon Sep 17 00:00:00 2001
+From 3491a63840633db42f1f267ab023c46348a67f3b Mon Sep 17 00:00:00 2001
 From: Dario Gabriel Lipicar <dario@status.im>
 Date: Thu, 8 Oct 2026 00:20:39 -0300
-Subject: [PATCH 4/4] lightwalletd: hand the gRPC service to an embedder
+Subject: [PATCH 4/5] lightwalletd: hand the gRPC service to an embedder
  in-process
 
 The lightwalletd server's documentation says not to run it on end users'
@@ -16,12 +16,12 @@ type-erased and behind the same request tracing, whether or not
 lightwalletd_listen_addr is set. StartCmd::start passes None, so zebrad
 itself behaves as before.
 ---
- zebra-rpc/src/lightwalletd/server.rs | 45 ++++++++++++++++++++++++----
- zebrad/src/commands/start.rs         | 42 +++++++++++++++++++++++---
- 2 files changed, 77 insertions(+), 10 deletions(-)
+ zebra-rpc/src/lightwalletd/server.rs | 44 ++++++++++++++++++++++++----
+ zebrad/src/commands/start.rs         | 42 ++++++++++++++++++++++----
+ 2 files changed, 75 insertions(+), 11 deletions(-)
 
 diff --git a/zebra-rpc/src/lightwalletd/server.rs b/zebra-rpc/src/lightwalletd/server.rs
-index ea038f6d2..6ef08b9d4 100644
+index d05a454..f3c4195 100644
 --- a/zebra-rpc/src/lightwalletd/server.rs
 +++ b/zebra-rpc/src/lightwalletd/server.rs
 @@ -1,10 +1,14 @@
@@ -35,29 +35,28 @@ index ea038f6d2..6ef08b9d4 100644
 -use tower::BoxError;
 +use tonic::{
 +    body::Body,
-+    codegen::http,
++    codegen::http::{Request, Response},
 +    transport::{server::TcpIncoming, Server},
 +};
 +use tower::{util::BoxCloneService, BoxError};
  use zebra_chain::{chain_tip::ChainTip, parameters::Network};
  use zebra_node_services::mempool::{MempoolService, MempoolTxSubscriber};
  use zebra_state::ReadState;
-@@ -31,6 +35,10 @@ const HTTP2_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(10);
+@@ -31,6 +35,9 @@ const HTTP2_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(10);
  
  type ServerTask = JoinHandle<Result<(), BoxError>>;
  
-+/// The lightwalletd gRPC service with its types erased, for an embedder that serves it
-+/// in-process rather than over TCP.
-+pub type BoxedService = BoxCloneService<http::Request<Body>, http::Response<Body>, Infallible>;
++/// The gRPC service passed through a `LightwalletdServiceSink` when running in-process.
++pub type BoxedService = BoxCloneService<Request<Body>, Response<Body>, Infallible>;
 +
  /// Lightwalletd gRPC service.
  ///
  /// Most methods are implemented by calling Zebra's JSON-RPC methods in-process, in the
-@@ -51,6 +59,31 @@ where
+@@ -51,6 +58,31 @@ where
      pub(super) network: Network,
  }
  
-+/// Builds the lightwalletd gRPC service, for [`init`] or for an embedder to serve itself.
++/// Builds the lightwalletd `CompactTxStreamer` gRPC service without binding a socket.
 +pub fn service<Rpc, ReadStateService, Mempool, Tip>(
 +    rpc: Rpc,
 +    read_state: ReadStateService,
@@ -85,7 +84,7 @@ index ea038f6d2..6ef08b9d4 100644
  /// Initializes the lightwalletd gRPC server.
  #[tracing::instrument(skip_all)]
  pub async fn init<Rpc, ReadStateService, Mempool, Tip>(
-@@ -68,14 +101,14 @@ where
+@@ -68,14 +100,14 @@ where
      Mempool: MempoolService,
      Tip: ChainTip + Clone + Send + Sync + 'static,
  {
@@ -102,20 +101,20 @@ index ea038f6d2..6ef08b9d4 100644
  
      let reflection_service = tonic_reflection::server::Builder::configure()
          .register_encoded_file_descriptor_set(crate::lightwalletd::FILE_DESCRIPTOR_SET)
-@@ -98,7 +131,7 @@ where
+@@ -98,7 +130,7 @@ where
              .http2_keepalive_timeout(Some(HTTP2_KEEPALIVE_TIMEOUT))
              .layer(GrpcTracingLayer)
              .add_service(reflection_service)
 -            .add_service(CompactTxStreamerServer::new(lightwalletd_service))
 +            .add_service(lightwalletd_service)
-             .serve_with_incoming(TcpIncoming::from(tcp_listener))
+             .serve_with_incoming(tcp_incoming(tcp_listener))
              .await?;
  
 diff --git a/zebrad/src/commands/start.rs b/zebrad/src/commands/start.rs
-index b93fb4bdc..7465e661a 100644
+index 8ea7a2d..eee5d1e 100644
 --- a/zebrad/src/commands/start.rs
 +++ b/zebrad/src/commands/start.rs
-@@ -89,12 +89,21 @@ use tokio::{
+@@ -89,7 +89,11 @@ use tokio::{
      pin, select,
      sync::{oneshot, watch},
  };
@@ -127,20 +126,23 @@ index b93fb4bdc..7465e661a 100644
 +};
  use tracing::Instrument;
  
- use zebra_chain::block::genesis::regtest_genesis_block;
+ use zebra_chain::{
+@@ -98,8 +102,11 @@ use zebra_chain::{
+ };
  use zebra_consensus::router::BackgroundTaskHandles;
--use zebra_rpc::{methods::RpcImpl, server::RpcServer, SubmitBlockChannel};
-+use zebra_rpc::{
+ use zebra_rpc::{
+-    config::rpc::StaticCredentialsError, methods::RpcImpl, server::RpcServer, MinerParams,
+-    SubmitBlockChannel,
++    config::rpc::StaticCredentialsError,
 +    lightwalletd::{self, tracing::GrpcTracingLayer},
 +    methods::RpcImpl,
 +    server::RpcServer,
-+    SubmitBlockChannel,
-+};
++    MinerParams, SubmitBlockChannel,
+ };
  
  use crate::{
-     application::{build_version, user_agent, LAST_WARN_ERROR_LOG_SENDER},
-@@ -133,6 +142,10 @@ pub struct StartCmd {
-     unsafe_low_specs: bool,
+@@ -145,6 +152,10 @@ pub struct StartCmd {
+     reject_shielded_pool: Vec<ShieldedPool>,
  }
  
 +/// Receives the lightwalletd gRPC service once the node has built it, so an embedder
@@ -150,7 +152,7 @@ index b93fb4bdc..7465e661a 100644
  /// Warns if Linux TCP slow-start-after-idle is enabled, which significantly
  /// reduces single-peer throughput for block propagation.
  ///
-@@ -263,14 +276,21 @@ impl StartCmd {
+@@ -398,14 +409,21 @@ impl StartCmd {
      }
  
      async fn start(&self) -> Result<(), Report> {
@@ -174,7 +176,7 @@ index b93fb4bdc..7465e661a 100644
          check_tcp_slow_start_after_idle();
  
          let is_regtest = config.network.network.is_regtest();
-@@ -604,6 +624,20 @@ impl StartCmd {
+@@ -774,6 +792,20 @@ impl StartCmd {
              }
          };
  

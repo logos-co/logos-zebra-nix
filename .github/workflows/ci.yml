@@ -54,5 +54,5 @@ jobs:
         run zebrad-c-smoke/bin/zebrad-c-smoke.exe zebrad_c.dll
         run lightwalletd/bin/lightwalletd.exe version
       timeout-minutes: 120
-      # Measured 307 derivations on a cold cache (2026-10-08): mostly Zebra's vendored crates.
-      cold-derivation-budget: 370
+      # Zebra 8.0.0 expanded upstream's Cargo.lock from 574 to 723 crates (+149 crates).
+      cold-derivation-budget: 560
