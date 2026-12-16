@@ -20,7 +20,7 @@ in
   inherit zebrad lightwalletd;
 
   # Both together: zebrad mines three blocks, lightwalletd serves the third, and SIGTERM
-  # stops zebrad cleanly.
+  # stops zebrad cleanly. NU8 activates at 2, so lightwalletd must parse a V7 coinbase.
   check = pkgs.runCommand "zebra-regtest-fixture-check" {
     __darwinAllowLocalNetworking = true;
     nativeBuildInputs = [ pkgs.curl pkgs.grpcurl ];
@@ -36,6 +36,14 @@ in
     network = "Regtest"
     listen_addr = "127.0.0.1:38233"
     cache_dir = false
+    [network.testnet_parameters.activation_heights]
+    NU5 = 1
+    NU6 = 1
+    "NU6.1" = 1
+    "NU6.2" = 1
+    "NU6.3" = 1
+    NU7 = 1
+    NU8 = 2
     [rpc]
     listen_addr = "127.0.0.1:38232"
     enable_cookie_auth = false
@@ -69,6 +77,9 @@ in
       sleep 0.5
     done
     echo "$tip" | grep -q '"height": "3"' || fail "lightwalletd never served block 3: $tip"
+    # GetLatestBlock needs no parsing; GetBlock does, and block 3 is past NU8.
+    blk=$(grpcurl -plaintext -max-time 30 -d '{"height": 3}' 127.0.0.1:39067 cash.z.wallet.sdk.rpc.CompactTxStreamer/GetBlock 2>&1 || true)
+    echo "$blk" | grep -q '"height": "3"' || fail "lightwalletd could not parse block 3: $blk"
     kill "$l"
     wait "$l" || true
 
