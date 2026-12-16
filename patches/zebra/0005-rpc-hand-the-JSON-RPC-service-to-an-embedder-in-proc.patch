@@ -239,16 +239,19 @@ index eee5d1e..5bcfce5 100644
              .with_shielded_pool_freezes(shielded_pool_freezes);
  
          // Keep a block template ready for the `getblocktemplate` RPC, if this node is configured
-@@ -692,7 +701,7 @@ impl StartCmd {
+@@ -692,7 +701,10 @@ impl StartCmd {
          let is_internal_miner_enabled = false;
  
          let block_template_task_handle =
 -            if config.rpc.listen_addr.is_some() || is_internal_miner_enabled {
-+            if config.rpc.listen_addr.is_some() || json_rpc_sink.is_some() || is_internal_miner_enabled {
++            if config.rpc.listen_addr.is_some()
++                || (json_rpc_sink.is_some() && config.network.network.is_regtest())
++                || is_internal_miner_enabled
++            {
                  rpc_impl
                      .spawn_block_template_updater(&mempool_transaction_subscriber)
                      .inspect(|_| info!("spawned block template updater task"))
-@@ -792,6 +801,14 @@ impl StartCmd {
+@@ -792,6 +804,14 @@ impl StartCmd {
              }
          };
  
