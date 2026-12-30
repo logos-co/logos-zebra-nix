@@ -1,4 +1,4 @@
-From 3491a63840633db42f1f267ab023c46348a67f3b Mon Sep 17 00:00:00 2001
+From 133069ada650fc68a96eb599862a4819979bba7a Mon Sep 17 00:00:00 2001
 From: Dario Gabriel Lipicar <dario@status.im>
 Date: Thu, 8 Oct 2026 00:20:39 -0300
 Subject: [PATCH 4/5] lightwalletd: hand the gRPC service to an embedder

@@ -3,13 +3,13 @@
 { pkgs }:
 
 let
-  version = "8.0.0";
+  version = "8.0.1";
 
   upstream = pkgs.fetchFromGitHub {
     owner = "ZcashFoundation";
     repo = "zebra";
     rev = "v${version}";
-    hash = "sha256-MaCqW/fljkfuYhCx/c7UoUYK0DfgiNnR4LWvvrfPUZc=";
+    hash = "sha256-CsUgNUYAtKtzF5FTMAdR/SLRu9qM/DS6u7j41ckvrig=";
   };
 
   patchDir = ../patches/zebra;
