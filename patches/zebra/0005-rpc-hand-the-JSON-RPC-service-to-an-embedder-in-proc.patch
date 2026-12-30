@@ -1,4 +1,4 @@
-From e0471672f49adad49b41cc37fdf41f7ef480e297 Mon Sep 17 00:00:00 2001
+From 1e1113f12c5781ddf01b882ff18baf938824826d Mon Sep 17 00:00:00 2001
 From: Dario Gabriel Lipicar <dario@status.im>
 Date: Wed, 18 Nov 2026 18:28:59 -0300
 Subject: [PATCH 5/5] rpc: hand the JSON-RPC service to an embedder in-process
@@ -18,8 +18,8 @@ SIGINT in the whole process, which is the embedding application.
 ---
  zebra-rpc/src/methods.rs     | 19 +++++++++
  zebra-rpc/src/server.rs      | 78 ++++++++++++++++++++++++++++++++++--
- zebrad/src/commands/start.rs | 23 +++++++++--
- 3 files changed, 113 insertions(+), 7 deletions(-)
+ zebrad/src/commands/start.rs | 26 ++++++++++--
+ 3 files changed, 116 insertions(+), 7 deletions(-)
 
 diff --git a/zebra-rpc/src/methods.rs b/zebra-rpc/src/methods.rs
 index 03797f8..b9330ce 100644
@@ -184,7 +184,7 @@ index 768bbf1..bb2cc37 100644
      ///
      /// This method can be called from within a tokio executor without panicking.
 diff --git a/zebrad/src/commands/start.rs b/zebrad/src/commands/start.rs
-index eee5d1e..5bcfce5 100644
+index eee5d1e..477ae28 100644
 --- a/zebrad/src/commands/start.rs
 +++ b/zebrad/src/commands/start.rs
 @@ -105,7 +105,7 @@ use zebra_rpc::{
